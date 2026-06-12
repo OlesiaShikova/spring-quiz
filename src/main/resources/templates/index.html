@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <title>Spring Boot Quiz</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body { background: #f0f2f5; }
+        .chat-container { max-width: 800px; margin: 40px auto; }
+        .chat-header {
+            background: #6f42c1; color: white;
+            border-radius: 16px 16px 0 0; padding: 20px 28px;
+        }
+        .chat-body {
+            background: white; border: 1px solid #dee2e6; border-top: none;
+            border-radius: 0 0 16px 16px; padding: 24px; min-height: 500px;
+        }
+        .message { display: flex; gap: 12px; margin-bottom: 20px; }
+        .message.bot { flex-direction: row; }
+        .message.user { flex-direction: row-reverse; }
+        .avatar {
+            width: 36px; height: 36px; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 13px; font-weight: 600; flex-shrink: 0;
+        }
+        .avatar.bot  { background: #6f42c1; color: white; }
+        .avatar.user { background: #0d6efd; color: white; }
+        .bubble {
+            max-width: 85%; padding: 12px 16px; border-radius: 16px;
+            font-size: 14px; line-height: 1.6;
+        }
+        .bubble.bot  { background: #f3f0ff; color: #2d2d2d; border-radius: 4px 16px 16px 16px; }
+        .bubble.user { background: #0d6efd; color: white; border-radius: 16px 4px 16px 16px; }
+        .question-card {
+            border: 1px solid #e9ecef; border-radius: 12px;
+            padding: 14px 16px; margin-bottom: 10px; transition: all 0.15s;
+        }
+        .question-card:hover { border-color: #6f42c1; background: #faf8ff; }
+        .answer-box {
+            background: #f8f9fa; border-radius: 10px; padding: 12px 14px;
+            margin-top: 10px; font-size: 13px; display: none;
+        }
+        .explain-box {
+            background: #fffbeb; border: 1px solid #fcd34d; border-radius: 10px;
+            padding: 12px 14px; margin-top: 8px; font-size: 13px; display: none;
+            white-space: pre-wrap;
+        }
+        .filter-btn { border-radius: 20px; font-size: 13px; padding: 5px 16px; }
+        .filter-btn.active { background: #6f42c1; color: white; border-color: #6f42c1; }
+        .spinner-border { width: 1rem; height: 1rem; }
+        #loading-indicator {
+            display: none; text-align: center;
+            padding: 20px; color: #6c757d; font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="chat-container">
+    <div class="chat-header">
+        <h5 class="mb-0 fw-semibold">Spring Boot Interview Quiz</h5>
+        <small class="opacity-75">KI-generierte Fragen — jedes Mal anders</small>
+    </div>
+    <div class="chat-body">
+
+        <!-- Begrüßung -->
+        <div class="message bot">
+            <div class="avatar bot">SB</div>
+            <div class="bubble bot">
+                Hallo! Ich bin dein Spring Boot Interview-Trainer. Wähle Schwierigkeitsgrad und Anzahl, dann generiere ich frische Fragen für dich — jedes Mal neu!
+            </div>
+        </div>
+
+        <!-- Steuerung -->
+        <div class="message bot">
+            <div class="avatar bot">SB</div>
+            <div class="bubble bot" style="width:100%">
+
+                <!-- Anzahl -->
+                <div class="d-flex align-items-center gap-2 mb-3">
+                    <label style="font-size:13px; white-space:nowrap">Anzahl Fragen:</label>
+                    <select id="count-select" class="form-select form-select-sm" style="width:80px">
+                        <option value="3">3</option>
+                        <option value="5" selected>5</option>
+                        <option value="8">8</option>
+                        <option value="10">10</option>
+                    </select>
+                </div>
+
+                <!-- Schwierigkeitsgrad -->
+                <div class="mb-2" style="font-size:13px; font-weight:500">Schwierigkeitsgrad:</div>
+                <div class="d-flex gap-2 flex-wrap mb-3">
+                    <button class="btn btn-outline-secondary filter-btn active" onclick="loadQuestions('all', this)">Alle</button>
+                    <button class="btn btn-outline-success filter-btn"          onclick="loadQuestions('easy', this)">Einfach</button>
+                    <button class="btn btn-outline-warning filter-btn"          onclick="loadQuestions('medium', this)">Mittel</button>
+                    <button class="btn btn-outline-danger filter-btn"           onclick="loadQuestions('hard', this)">Schwer</button>
+                </div>
+
+                <!-- Lade-Indikator -->
+                <div id="loading-indicator">
+                    <div class="spinner-border text-secondary me-2" role="status"></div>
+                    Fragen werden generiert...
+                </div>
+
+                <!-- Fragen -->
+                <div id="questions-area"></div>
+            </div>
+        </div>
+
+        <!-- Chat-Verlauf -->
+        <div id="chat-messages"></div>
+
+    </div>
+</div>
+
+<script>
+    // Globales Objekt um Fragen/Antworten zu speichern
+    window.questionData = {};
+
+    async function loadQuestions(difficulty, btn) {
+        document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+
+        const area = document.getElementById('questions-area');
+        const loader = document.getElementById('loading-indicator');
+        area.innerHTML = '';
+        loader.style.display = 'block';
+        window.questionData = {};
+
+        const count = parseInt(document.getElementById('count-select').value);
+
+        try {
+            const res = await fetch(`/questions?difficulty=${difficulty}&count=${count}`);
+            const questions = await res.json();
+            loader.style.display = 'none';
+            renderQuestions(questions);
+            addChatMessage('user', `Generiere ${count} Spring Boot Fragen`);
+            addChatMessage('bot', `Hier sind ${questions.length} frische Fragen für dich!`);
+        } catch (e) {
+            loader.style.display = 'none';
+            area.innerHTML = '<div class="text-danger" style="font-size:13px">Fehler beim Laden. Ist der API-Key gesetzt?</div>';
+        }
+    }
+
+    function renderQuestions(questions) {
+        const area = document.getElementById('questions-area');
+        area.innerHTML = '';
+
+        questions.forEach((q, i) => {
+            const badgeClass = q.difficulty === 'easy'
+                ? 'text-success border-success'
+                : q.difficulty === 'medium'
+                    ? 'text-warning border-warning'
+                    : 'text-danger border-danger';
+            const badgeText = q.difficulty === 'easy' ? 'Einfach'
+                : q.difficulty === 'medium' ? 'Mittel' : 'Schwer';
+
+            const uid = `q${i}_${Date.now()}`;
+
+            // Daten im JS-Objekt speichern — kein HTML-Encoding Problem
+            window.questionData[uid] = {
+                question: q.question,
+                answer: q.answer
+            };
+
+            const card = document.createElement('div');
+            card.className = 'question-card';
+            card.innerHTML = `
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <span style="font-size:14px; font-weight:500">${escHtml(q.question)}</span>
+                    <span class="badge border rounded-pill px-2 py-1 flex-shrink-0 ${badgeClass}"
+                          style="font-size:11px; background:transparent">${badgeText}</span>
+                </div>
+                <div class="d-flex gap-2">
+                    <button class="btn btn-sm btn-outline-secondary" style="font-size:12px"
+                        id="btn-${uid}"
+                        onclick="toggleAnswer('${uid}')">
+                        Antwort zeigen
+                    </button>
+                    <button class="btn btn-sm btn-outline-warning" style="font-size:12px"
+                        id="explain-btn-${uid}"
+                        onclick="explainAI('${uid}')">
+                        <span id="spin-${uid}" style="display:none" class="spinner-border spinner-border-sm me-1"></span>
+                        KI erklärt tiefer
+                    </button>
+                </div>
+                <div class="answer-box" id="answer-${uid}">${escHtml(q.answer)}</div>
+                <div class="explain-box" id="explain-${uid}"></div>
+            `;
+            area.appendChild(card);
+        });
+    }
+
+    function toggleAnswer(uid) {
+        const box = document.getElementById('answer-' + uid);
+        const btn = document.getElementById('btn-' + uid);
+        const showing = box.style.display === 'block';
+        box.style.display = showing ? 'none' : 'block';
+        btn.textContent = showing ? 'Antwort zeigen' : 'Antwort verbergen';
+        if (!showing) {
+            const questionText = box.closest('.question-card').querySelector('span').textContent;
+            addChatMessage('user', 'Antwort zeigen: ' + questionText);
+            addChatMessage('bot', box.textContent);
+        }
+    }
+
+    async function explainAI(uid) {
+        const data = window.questionData[uid];
+        const questionText = data.question;
+        const answerText = data.answer;
+
+        const spin = document.getElementById('spin-' + uid);
+        const box  = document.getElementById('explain-' + uid);
+        spin.style.display = 'inline-block';
+        box.style.display = 'none';
+        box.textContent = '';
+
+        try {
+            const res = await fetch('/explain', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ question: questionText, answer: answerText })
+            });
+            const result = await res.json();
+            spin.style.display = 'none';
+            box.textContent = result.explanation;
+            box.style.display = 'block';
+            addChatMessage('user', 'Erkläre tiefer: ' + questionText);
+            addChatMessage('bot', result.explanation);
+        } catch (e) {
+            spin.style.display = 'none';
+            box.textContent = 'Fehler beim Laden der Erklärung.';
+            box.style.display = 'block';
+        }
+    }
+
+    function addChatMessage(type, text) {
+        const area = document.getElementById('chat-messages');
+        const div = document.createElement('div');
+        div.className = `message ${type}`;
+        div.innerHTML = `
+            <div class="avatar ${type}">${type === 'bot' ? 'SB' : 'Du'}</div>
+            <div class="bubble ${type}">${escHtml(text)}</div>
+        `;
+        area.appendChild(div);
+        div.scrollIntoView({ behavior: 'smooth' });
+    }
+
+    function escHtml(str) {
+        return String(str)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    // Beim Start sofort laden
+    loadQuestions('all', document.querySelector('.filter-btn.active'));
+</script>
+
+</body>
+</html>
